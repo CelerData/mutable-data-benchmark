@@ -14,7 +14,7 @@ StarRocks MVs are refreshed back to back (REFRESH ... WITH SYNC MODE) for the wh
 
 Queries: one client thread, round robin over the query forms, tenant lists from queries.params().
 """
-import json, os, random, statistics, sys, threading, time, urllib.request, base64, uuid
+import json, os, random, statistics, sys, threading, time, urllib.parse, urllib.request, base64, uuid
 import queries as Q, schema as S
 from sr import conn, last_query_profile, pct, DB as SR_DB
 from chhttp import CH, DB as CH_DB
@@ -68,9 +68,13 @@ class SR:
 
 
 class _KeepAuthRedirect(urllib.request.HTTPRedirectHandler):
-    """Stream Load answers with a 307 to a backend node; keep the auth header and body on redirect."""
+    """Stream Load answers with a 307 to a backend node; keep the body on redirect, and the
+    Authorization header only when the new location is HTTPS."""
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return urllib.request.Request(newurl, data=req.data, headers=dict(req.header_items()), method=req.get_method())
+        h = dict(req.header_items())
+        if urllib.parse.urlparse(newurl).scheme != "https":
+            h = {k: v for k, v in h.items() if k.lower() != "authorization"}
+        return urllib.request.Request(newurl, data=req.data, headers=h, method=req.get_method())
 
 
 class ClickHouse:
@@ -192,7 +196,10 @@ def querier(stop):
                 cur.execute(fn(t)); cur.fetchall(); e2e = (time.time() - t0) * 1000; srv, _ = last_query_profile(cur)
             else:
                 _, e2e, srv = E.c.query(fn(t), settings=Q.CH_SETTINGS)
-            qlat.setdefault(name, {"srv": [], "e2e": []}); qlat[name]["srv"].append(srv or 0); qlat[name]["e2e"].append(e2e)
+            d = qlat.setdefault(name, {"srv": [], "e2e": [], "srv_missing": 0})
+            d["e2e"].append(e2e)
+            if srv: d["srv"].append(srv)      # no server time (profile or summary unavailable): skip, count it
+            else: d["srv_missing"] += 1
 
 
 def summary(xs):
@@ -212,7 +219,7 @@ if __name__ == "__main__":
         if xs: vis[key] = summary(xs) | {"sent": len(log["sent"])}
     out = {"engine": ENGINE, "run": LABEL, "secs": round(el), "rows_written": log["rows"], "rows_per_s": round(log["rows"] / DUR),
            "offered_rows_per_s": round(WRITERS * RATE * BATCH), "dropped_batches": log.get("dropped", 0), "write_errors": log["werr"], "write_err_msg": log["werr_msg"], "write_ms": summary(log["write_ms"]),
-           "visibility_ms": vis, "queries": {k: {"server_ms": summary(v["srv"]), "client_ms": summary(v["e2e"])} for k, v in qlat.items()},
+           "visibility_ms": vis, "queries": {k: {"server_ms": summary(v["srv"]), "server_ms_missing": v["srv_missing"], "client_ms": summary(v["e2e"])} for k, v in qlat.items()},
            "refresh_s": {k: {"n": len(v), "p50": round(statistics.median(v), 2), "p95": round(pct(v, .95), 2)} for k, v in log["refresh"].items() if v},
            "config": {"writers": WRITERS, "rate": RATE, "batch": BATCH, "batch_ms": BATCH_MS}, "ts": time.strftime("%Y-%m-%d %H:%M:%S")}
     d = os.path.join(os.path.dirname(os.path.abspath(__file__)), "results", "raw"); os.makedirs(d, exist_ok=True)

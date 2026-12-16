@@ -73,7 +73,13 @@ export CH_HOST=... CH_USER=default CH_PASSWORD=... # ClickHouse Cloud (HTTPS 844
 ./run_all.sh
 ```
 
-Python 3 standard library plus `pymysql`.
+Python 3 standard library plus `pymysql`. `summarize.py` rebuilds `results/summary.json` from `results/raw/rt.jsonl`.
+
+**Credentials.** `setup.py ch_load` copies the data with ClickHouse's `mysql()` table function, so the StarRocks
+user and password it uses are sent to the ClickHouse service inside the SQL text (and may appear in its query log).
+Create a temporary StarRocks user with `SELECT` on the benchmark database only, pass it as
+`SR_READ_USER` / `SR_READ_PASSWORD`, and drop it after loading. Use a disposable cluster and service, and
+rotate or delete their credentials when you are done.
 
 ## Limits
 
@@ -88,7 +94,7 @@ Python 3 standard library plus `pymysql`.
 ## Results (2026-12-15, StarRocks 26.3.1-ee, ClickHouse 26.8)
 
 Median of three 135-second runs per engine. Per-run numbers are in `results/raw/rt.jsonl`,
-medians in `results/summary.json`. An earlier run on 26.2.2-ee is kept in `results/raw_26.2.2/`.
+medians in `results/summary.json`.
 
 **Query latency under ~9,900 rows/s of upserts** (server-side ms)
 
@@ -112,7 +118,6 @@ QS 273 / 201 / 506 ms, QM 167 / 61 / 886 ms.
 | StarRocks MV for QM (two joins) | 1,869 | 2,237 |
 
 One incremental refresh took about 1.0 s (p50) for either MV.
-Write acknowledgement p50: StarRocks 0.8 s, ClickHouse 4.2 s.
 
 Observations
 
@@ -121,9 +126,6 @@ Observations
 - The incremental MVs answered in 37 to 47 ms: at p50, QS is 5.5x and QM is 15x faster than `FINAL`.
 - New rows were visible in about 0.8 s at p50 on both engines; at p95, 1.2 s on StarRocks and 2.0 s on ClickHouse.
 - Both MVs stayed within about 2.2 s of the latest write at p95.
-
-On 26.2.2-ee the same test showed the two-join MV lagging 15 to 20 s, because each incremental refresh took
-about 9 s; 26.3 includes an incremental-aggregation improvement that brings it to about 1 s.
 
 ## License
 

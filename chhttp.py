@@ -27,10 +27,11 @@ class CH:
         return out, (time.time() - t0) * 1000, summary
 
     def query(self, sql, settings=None):
-        """Return (rows, client_ms, server_ms)."""
+        """Return (rows, client_ms, server_ms); server_ms is None if the server reported no elapsed time."""
         out, ms, summ = self._post(sql + " FORMAT JSONCompact", settings=settings)
         rows = json.loads(out)["data"] if out.strip() else []
-        return rows, ms, int(summ.get("elapsed_ns", 0)) / 1e6
+        ns = int(summ.get("elapsed_ns") or 0)
+        return rows, ms, (ns / 1e6 if ns else None)
 
     def command(self, sql, settings=None):
         _, ms, _ = self._post(sql, settings=settings); return ms

@@ -14,13 +14,11 @@ def params(n, seed=20261023):
     return [",".join(map(str, r.sample(range(1000001, 1000201), r.choice([64, 96, 128])))) for _ in range(n)]
 
 
-# QS: monthly payment totals per account type for a set of tenants (single table).
+# QS: monthly payment totals (txn_type_id = 3) per account type for a set of tenants (single table).
 def qs_raw(t, db=SR_DB):
     return f"""SELECT tenant_id, account_type_id, date_trunc('month', txn_date) AS m,
  SUM(amount * {SIGN}) / 10000000 AS net_amount,
- SUM(CASE WHEN txn_type_id = 1 THEN amount ELSE 0 END) / 10000000 AS invoice_amount,
- SUM(CASE WHEN txn_type_id = 2 THEN amount ELSE 0 END) / 10000000 AS bill_amount,
- SUM(CASE WHEN txn_type_id = 3 THEN amount ELSE 0 END) / 10000000 AS payment_amount, COUNT(*) AS line_cnt
+ SUM(amount) / 10000000 AS payment_amount, COUNT(*) AS line_cnt
  FROM {db}.ledger_line WHERE tenant_id IN ({t}) AND txn_date >= '{START}' AND txn_date < '{END}'
  AND account_type_id IN (10,13,14,11,12) AND is_memo = 0 AND txn_type_id = 3
  GROUP BY tenant_id, account_type_id, date_trunc('month', txn_date) ORDER BY tenant_id, account_type_id, m"""
@@ -29,9 +27,7 @@ def qs_raw(t, db=SR_DB):
 def qs_imv(t):
     return f"""SELECT tenant_id, account_type_id, m,
  SUM(amount * {SIGN}) / 10000000 AS net_amount,
- SUM(CASE WHEN txn_type_id = 1 THEN amount ELSE 0 END) / 10000000 AS invoice_amount,
- SUM(CASE WHEN txn_type_id = 2 THEN amount ELSE 0 END) / 10000000 AS bill_amount,
- SUM(CASE WHEN txn_type_id = 3 THEN amount ELSE 0 END) / 10000000 AS payment_amount, SUM(line_cnt) AS line_cnt
+ SUM(amount) / 10000000 AS payment_amount, SUM(line_cnt) AS line_cnt
  FROM {SR_DB}.imv_s WHERE tenant_id IN ({t}) AND m >= '{START}' AND m < '{END}' AND txn_type_id = 3
  GROUP BY tenant_id, account_type_id, m ORDER BY tenant_id, account_type_id, m"""
 

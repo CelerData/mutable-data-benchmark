@@ -1,11 +1,11 @@
 """With no writes running, check that every query form returns the same rows.
-usage: python3 check.py [N]   (needs both engines loaded and the MVs refreshed)"""
+usage: python3 check.py [N]   (default 60, the same tenant lists rt.py uses; needs both engines loaded)"""
 import sys
 import queries as Q
 from sr import conn, DB as SR_DB
 from chhttp import CH
 
-n = int(sys.argv[1]) if len(sys.argv) > 1 else 10
+n = int(sys.argv[1]) if len(sys.argv) > 1 else 60
 c = conn(); cur = c.cursor(); cur.execute("SET enable_query_cache=false")
 for mv in ("imv_s", "imv_m"): cur.execute(f"REFRESH MATERIALIZED VIEW {SR_DB}.{mv} WITH SYNC MODE")
 ch = CH(); ok = True
@@ -17,3 +17,4 @@ for t in Q.params(n):
         same = a == b == d; ok &= same
         print(name, "rows", len(a), "raw==imv", a == b, "raw==clickhouse", a == d, flush=True)
 print("all identical:", ok)
+sys.exit(0 if ok else 1)

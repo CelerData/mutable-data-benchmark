@@ -42,8 +42,14 @@ def sr_imv():
 def ch_load():
     ch = CH()
     for ddl in S.CH_DDL: ch.command(ddl)
+    # ClickHouse pulls the rows itself through the mysql() table function, so these credentials are sent to
+    # the ClickHouse service as part of the SQL text. Use a temporary user with SELECT on SR_DB only
+    # (SR_READ_USER / SR_READ_PASSWORD) and drop it after loading.
+    user = os.environ.get("SR_READ_USER", os.environ["SR_USER"])
+    pwd = os.environ.get("SR_READ_PASSWORD", os.environ.get("SR_PASSWORD", "")) if "SR_READ_USER" in os.environ \
+        else os.environ.get("SR_PASSWORD", "")
     src = (f"mysql('{os.environ['SR_HOST']}:{os.environ.get('SR_PORT', '9030')}', '{SR_DB}', '{{t}}', "
-           f"'{os.environ['SR_USER']}', '{os.environ.get('SR_PASSWORD', '')}')")
+           f"'{user}', '{pwd}')")
     acols = "tenant_id, account_id, account_type_id, name, full_name, parent_account_id, level1_name, level2_name, status, version"
     ch.command(f"TRUNCATE TABLE {CH_DB}.account")
     ch.command(f"INSERT INTO {CH_DB}.account ({acols}) SELECT {acols} FROM {src.format(t='account')}")
