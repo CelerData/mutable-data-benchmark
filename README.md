@@ -91,7 +91,7 @@ rotate or delete their credentials when you are done.
 - The StarRocks MVs are refreshed manually in a loop; scheduled or automatic refresh is not measured.
 - Default service settings on both sides, apart from the ones listed above.
 
-## Results (2026-12-15, StarRocks 26.3.1-ee, ClickHouse 26.8)
+## Results (2026-12-16, StarRocks 26.3.1-ee, ClickHouse 26.8)
 
 Median of three 135-second runs per engine. Per-run numbers are in `results/raw/rt.jsonl`,
 medians in `results/summary.json`.
@@ -100,32 +100,34 @@ medians in `results/summary.json`.
 
 | Query | StarRocks raw table | StarRocks incremental MV | ClickHouse `FINAL` |
 |---|---|---|---|
-| QS p50 | 95 | 39 | 215 |
-| QS p95 | 131 | 47 | 309 |
-| QM p50 | 123 | 37 | 554 |
-| QM p95 | 156 | 43 | 808 |
+| QS p50 | 95 | 37 | 208 |
+| QS p95 | 134 | 45 | 304 |
+| QM p50 | 127 | 38 | 533 |
+| QM p95 | 175 | 45 | 794 |
 
-Client-side (end-to-end, including ~20 ms network round trip and result transfer) p95:
-QS 273 / 201 / 506 ms, QM 167 / 61 / 886 ms.
+Queries with no server-side time are left out and counted in `summary.json` (`server_ms_missing`):
+73 of 463 StarRocks QM raw-table queries had no query profile; every other query had one.
+Client-side (end-to-end, including ~20 ms network round trip and result transfer) p95, all queries counted:
+QS 298 / 215 / 502 ms, QM 187 / 63 / 878 ms.
 
 **Freshness** (time from sending a canary row to seeing it in a query, ms)
 
 | Where | p50 | p95 |
 |---|---|---|
-| StarRocks primary-key table | 820 | 1,178 |
-| ClickHouse table | 826 | 2,012 |
-| StarRocks MV for QS (single table) | 1,812 | 2,240 |
-| StarRocks MV for QM (two joins) | 1,869 | 2,237 |
+| ClickHouse table | 622 | 1,021 |
+| StarRocks primary-key table | 841 | 1,166 |
+| StarRocks MV for QS (single table) | 1,447 | 2,329 |
+| StarRocks MV for QM (two joins) | 1,479 | 2,385 |
 
 One incremental refresh took about 1.0 s (p50) for either MV.
 
 Observations
 
-- Reading current state from the StarRocks primary-key table was 2.3x (QS) to 4.5x (QM) faster than
-  ClickHouse `FINAL` at p50, and 2.4x to 5.2x at p95.
-- The incremental MVs answered in 37 to 47 ms: at p50, QS is 5.5x and QM is 15x faster than `FINAL`.
-- New rows were visible in about 0.8 s at p50 on both engines; at p95, 1.2 s on StarRocks and 2.0 s on ClickHouse.
-- Both MVs stayed within about 2.2 s of the latest write at p95.
+- Reading current state from the StarRocks primary-key table was 2.2x (QS) to 4.2x (QM) faster than
+  ClickHouse `FINAL` at p50, and 2.3x to 4.5x at p95.
+- The incremental MVs answered in 37 to 45 ms: at p50, QS is 5.6x and QM is 14x faster than `FINAL`.
+- ClickHouse made new rows visible sooner: 0.6 s vs 0.8 s at p50, 1.0 s vs 1.2 s at p95.
+- Both MVs stayed within about 2.4 s of the latest write at p95.
 
 ## License
 
