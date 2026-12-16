@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.env
+*.env
+my.cnf
+logs/
+_smoke/
