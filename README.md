@@ -35,10 +35,13 @@ Writes, the same on both engines:
 - 32 writer schedules, each releasing 1,000-row batches as a Poisson process at 0.3125 batches/s
   (10,000 rows/s offered). Batches are sent open loop: a slow write does not delay the next batch.
   Every run wrote 1,333,000 rows in 135 s on both engines (about 9,900 rows/s), with no write errors.
-- 80% of rows overwrite an existing key with a new amount and transaction type. 20% are new keys.
+- 80% of rows overwrite an existing key with a new amount and transaction type; 20% use new keys. The key sequence is
+  seeded, so the "new" keys of the first run already exist in later runs and become updates too.
 - Both engines batch on the server side and acknowledge only when the data is visible:
   StarRocks Stream Load with merge commit (`merge_commit_async=false`, 500 ms window);
   ClickHouse `async_insert=1, wait_for_async_insert=1` (500 ms window).
+- ClickHouse `FINAL` queries run with `do_not_merge_across_partitions_select_final=1` and the query cache off;
+  StarRocks queries run with the query cache off.
 
 Queries, one client thread, run round robin under the write load:
 
